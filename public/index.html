@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#171927" />
+    <title>玩具大乱斗 · 在线桌面</title>
+    <link rel="stylesheet" href="/styles.css" />
+    <script src="/socket.io/socket.io.js"></script>
+    <script src="/perspective.js"></script>
+    <script src="/app.js" defer></script>
+  </head>
+  <body>
+    <section id="lobby" class="lobby">
+      <div class="lobby-glow lobby-glow-one"></div>
+      <div class="lobby-glow lobby-glow-two"></div>
+      <main class="lobby-card">
+        <section class="lobby-hero">
+          <div class="brand-mark">★</div>
+          <p class="eyebrow">PRIVATE ONLINE TABLE</p>
+          <h1>玩具大乱斗</h1>
+          <p class="subtitle">把桌游搬上屏幕，和朋友自由拖放、翻牌与开局。</p>
+          <div class="lobby-side-preview" aria-hidden="true">
+            <span class="preview-team preview-blue">BLUE</span>
+            <i>VS</i>
+            <span class="preview-team preview-red">RED</span>
+          </div>
+          <p class="assignment-note">房主为蓝方，第二位玩家为红方，其余加入者进入观战。</p>
+        </section>
+
+        <section class="lobby-panel">
+          <div class="identity-panel">
+            <div class="section-number">01</div>
+            <div class="section-copy">
+              <strong>设置你的玩家身份</strong>
+              <span>这里填写的是游戏内昵称，不是房间名称。</span>
+            </div>
+            <label class="field identity-field">
+              <span>玩家昵称</span>
+              <input
+                id="playerName"
+                maxlength="16"
+                autocomplete="nickname"
+                placeholder="例如：小明"
+              />
+            </label>
+          </div>
+
+          <div class="room-actions">
+            <article class="room-action-card create-action-card">
+              <div class="section-number">02A</div>
+              <div>
+                <strong>创建新房间</strong>
+                <p>生成一个 6 位房间号，再把邀请链接发给朋友。</p>
+              </div>
+              <button id="createRoomButton" class="button button-primary" type="button">
+                创建房间
+              </button>
+            </article>
+
+            <article class="room-action-card join-action-card">
+              <div class="section-number">02B</div>
+              <div>
+                <strong>加入朋友房间</strong>
+                <p>输入朋友提供的 6 位房间号。</p>
+              </div>
+              <div class="join-row">
+                <label class="field room-field">
+                  <span>房间号</span>
+                  <input
+                    id="roomCodeInput"
+                    inputmode="numeric"
+                    maxlength="6"
+                    autocomplete="off"
+                    placeholder="000000"
+                  />
+                </label>
+                <button id="joinRoomButton" class="button button-secondary" type="button">
+                  加入房间
+                </button>
+              </div>
+            </article>
+          </div>
+          <p id="lobbyError" class="form-error" aria-live="polite"></p>
+        </section>
+      </main>
+    </section>
+
+    <section id="game" class="game hidden">
+      <header class="topbar">
+        <div class="topbar-brand">
+          <span class="mini-mark">★</span>
+          <div>
+            <strong>玩具大乱斗</strong>
+            <span>自由桌面模式</span>
+          </div>
+        </div>
+
+        <div class="room-chip">
+          <span>房间</span>
+          <strong id="roomCodeLabel">------</strong>
+          <button id="copyInviteButton" class="icon-button" type="button" title="复制房间号">
+            <span class="desktop-label">复制房号</span>
+            <span class="mobile-label">复制</span>
+          </button>
+        </div>
+
+        <div id="playerList" class="player-list"></div>
+
+        <button id="manualButton" class="button button-manual" type="button">
+          <span class="desktop-label">说明手册</span>
+          <span class="mobile-label">说明</span>
+        </button>
+
+        <button id="historyButton" class="button button-history" type="button">
+          <span class="desktop-label">操作记录</span>
+          <span class="mobile-label">记录</span>
+        </button>
+
+        <button id="resetButton" class="button button-reset hidden" type="button">
+          <span class="desktop-label">重新开局</span>
+          <span class="mobile-label">重置</span>
+        </button>
+      </header>
+
+      <div id="connectionBanner" class="connection-banner hidden">
+        正在重新连接服务器……
+      </div>
+
+      <main id="tableViewport" class="table-viewport">
+        <div id="gameWorld" class="game-world">
+          <div class="table-vignette"></div>
+
+          <aside class="side-zone side-zone-blue">
+            <div class="side-heading">
+              <span class="side-dot blue"></span>
+              <strong id="bluePlayerName">等待玩家</strong>
+            </div>
+            <button id="blueDeck" class="deck deck-blue" type="button">
+              <span class="deck-pattern">★</span>
+              <strong>蓝方牌堆</strong>
+              <small><b id="blueDeckCount">0</b> 张</small>
+            </button>
+            <p id="blueHandCount" class="opponent-hand-count">手牌 0 张</p>
+            <div id="blueHandPreview" class="opponent-hand-preview hidden" aria-label="蓝方手牌背面"></div>
+          </aside>
+
+          <section id="mapStage" class="map-stage">
+            <div id="mapPlaceholder" class="map-placeholder">
+              <span>★</span>
+              <strong>等待房主选择地图</strong>
+              <small>房主点击右上角“重新开局”</small>
+            </div>
+            <img id="mapImage" class="map-image hidden" alt="游戏地图" draggable="false" />
+          </section>
+
+          <div id="objectLayer" class="object-layer"></div>
+
+          <aside class="side-zone side-zone-red">
+            <div class="side-heading">
+              <span class="side-dot red"></span>
+              <strong id="redPlayerName">等待玩家</strong>
+            </div>
+            <button id="redDeck" class="deck deck-red" type="button">
+              <span class="deck-pattern">★</span>
+              <strong>红方牌堆</strong>
+              <small><b id="redDeckCount">0</b> 张</small>
+            </button>
+            <p id="redHandCount" class="opponent-hand-count">手牌 0 张</p>
+            <div id="redHandPreview" class="opponent-hand-preview hidden" aria-label="红方手牌背面"></div>
+          </aside>
+
+          <div class="world-hint">
+            <span id="perspectiveLabel">当前视角</span>
+            · 拖动可移动物件，点击场上卡牌可翻面或查看图片
+          </div>
+        </div>
+        <nav id="mobileTableControls" class="mobile-table-controls" aria-label="桌面视野">
+          <button type="button" data-camera-focus="opponent">对手区</button>
+          <button type="button" data-camera-focus="map">地图</button>
+          <button type="button" data-camera-focus="self">我方区</button>
+        </nav>
+        <div id="tableZoomControls" class="table-zoom-controls" aria-label="桌面缩放">
+          <button id="tableZoomOut" type="button" aria-label="缩小桌面">−</button>
+          <button id="tableZoomReset" type="button" aria-label="适应桌面">
+            <span id="tableZoomLabel">适应</span>
+          </button>
+          <button id="tableZoomIn" type="button" aria-label="放大桌面">＋</button>
+          <button id="saveStarLayoutButton" class="save-star-layout hidden" type="button">
+            保存星星
+          </button>
+        </div>
+        <div class="mobile-pan-hint">拖动桌面空白处可浏览</div>
+      </main>
+
+      <section id="handTray" class="hand-tray">
+        <div class="hand-title">
+          <span id="handSideBadge" class="side-badge">观战</span>
+          <div>
+            <strong>我的手牌</strong>
+            <small>从自己的牌堆抽牌，再拖到桌面</small>
+          </div>
+        </div>
+        <div id="handCards" class="hand-cards">
+          <p class="empty-hand">还没有手牌</p>
+        </div>
+      </section>
+    </section>
+
+    <div id="mapModal" class="modal hidden" role="dialog" aria-modal="true">
+      <div class="modal-backdrop"></div>
+      <section class="modal-card">
+        <header>
+          <div>
+            <p class="eyebrow">RESET TABLE</p>
+            <h2>选择一张地图</h2>
+          </div>
+          <button id="closeMapModal" class="modal-close" type="button" aria-label="关闭">×</button>
+        </header>
+        <p class="modal-copy">选择后会清空桌面和手牌，重新洗好双方牌堆，并摆放星星标记。</p>
+        <div id="mapGrid" class="map-grid"></div>
+      </section>
+    </div>
+
+    <div id="manualModal" class="modal manual-modal hidden" role="dialog" aria-modal="true">
+      <div class="modal-backdrop"></div>
+      <section class="modal-card manual-card">
+        <header>
+          <div>
+            <p class="eyebrow">GAME REFERENCE</p>
+            <h2>说明手册</h2>
+          </div>
+          <button id="closeManualModal" class="modal-close" type="button" aria-label="关闭说明手册">×</button>
+        </header>
+
+        <nav class="manual-tabs" aria-label="说明类型">
+          <button class="manual-tab active" type="button" data-manual="rules">游戏规则</button>
+          <button class="manual-tab" type="button" data-manual="player-aid">卡牌与地图技能</button>
+        </nav>
+
+        <div class="manual-zoom-controls" aria-label="说明书缩放">
+          <button id="manualZoomOut" type="button" aria-label="缩小说明书">−</button>
+          <button id="manualZoomReset" type="button">
+            <span id="manualZoomLabel">100%</span>
+          </button>
+          <button id="manualZoomIn" type="button" aria-label="放大说明书">＋</button>
+        </div>
+
+        <div class="manual-viewer">
+          <button id="manualPrevious" class="manual-arrow" type="button" aria-label="上一页">‹</button>
+          <div class="manual-page-wrap">
+            <img id="manualImage" class="manual-image" alt="说明书页面" />
+          </div>
+          <button id="manualNext" class="manual-arrow" type="button" aria-label="下一页">›</button>
+        </div>
+
+        <footer class="manual-footer">
+          <span id="manualTitle">游戏规则</span>
+          <strong id="manualPageLabel">1 / 6</strong>
+          <span>放大后可拖动或滚动查看细节</span>
+        </footer>
+      </section>
+    </div>
+
+    <div id="historyModal" class="modal history-modal hidden" role="dialog" aria-modal="true">
+      <div class="modal-backdrop"></div>
+      <section class="modal-card history-card">
+        <header>
+          <div>
+            <p class="eyebrow">ROOM ACTIVITY</p>
+            <h2>操作历史</h2>
+          </div>
+          <button id="closeHistoryModal" class="modal-close" type="button" aria-label="关闭操作历史">×</button>
+        </header>
+        <p class="modal-copy">记录本房间内的开局、抽牌、放牌、移动、翻面和取回等操作。</p>
+        <div id="activityList" class="activity-list"></div>
+      </section>
+    </div>
+
+    <div id="cardActionMenu" class="card-action-menu hidden" role="menu">
+      <div class="card-action-heading">
+        <strong id="cardActionTitle">角色卡牌</strong>
+        <small>卡牌操作</small>
+      </div>
+      <button id="flipCardButton" type="button" role="menuitem">翻面</button>
+      <button id="viewCardButton" type="button" role="menuitem">查看图片</button>
+      <button id="returnCardButton" type="button" role="menuitem">取回手牌</button>
+    </div>
+
+    <div id="starActionMenu" class="card-action-menu hidden" role="menu">
+      <div class="card-action-heading">
+        <strong>星星标记</strong>
+        <small>拖动可调整位置</small>
+      </div>
+      <button id="duplicateStarButton" type="button" role="menuitem">复制一个</button>
+      <button id="deleteStarButton" type="button" role="menuitem">删除这个</button>
+    </div>
+
+    <div id="cardImageModal" class="modal card-image-modal hidden" role="dialog" aria-modal="true">
+      <div class="modal-backdrop"></div>
+      <section class="modal-card card-image-card">
+        <header>
+          <div>
+            <p class="eyebrow">CARD PREVIEW</p>
+            <h2 id="cardImageTitle">卡牌原图</h2>
+          </div>
+          <button
+            id="closeCardImageModal"
+            class="modal-close"
+            type="button"
+            aria-label="关闭卡牌图片"
+          >×</button>
+        </header>
+        <div class="card-image-wrap">
+          <img id="cardPreviewImage" class="card-preview-image" alt="卡牌原图" />
+        </div>
+      </section>
+    </div>
+
+    <div id="toast" class="toast-stack" role="status" aria-live="polite"></div>
+  </body>
+</html>
